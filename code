@@ -1,0 +1,110 @@
+// Url shortening service
+// Build a Url shortening service using express and mongoDb
+// POST/shortURL - accept a long URL and a return a shortenend URL
+// GET/:shortId - Redirect to the original URL and increment access count
+// PATCH/:shortId - Allow updating to the long URL or access count 
+
+const express = require("express");
+const mongoose = require("mongoose");
+const shortid = require("shortid");
+
+const app = express();
+app.use(express.json());
+
+
+mongoose.connect("mongodb://127.0.0.1:27017/urlShortener")
+.then(() => console.log("MongoDB Connected"))
+.catch(err => console.log(err));
+
+const urlSchema = new mongoose.Schema({
+    longURL: {
+        type: String,
+        required: true
+    },
+    shortId: {
+        type: String,
+        required: true,
+        unique: true
+    },
+    accessCount: {
+        type: Number,
+        default: 0
+    }
+});
+
+const URL = mongoose.model("URL", urlSchema);
+
+app.post("/shortURL", async (req, res) => {
+    try {
+        const { longURL } = req.body;
+
+        if (!longURL) {
+            return res.status(400).json({ message: "Long URL is required" });
+        }
+
+        const shortId = shortid.generate();
+
+        const newUrl = await URL.create({
+            longURL,
+            shortId
+        });
+
+        res.status(201).json({
+            shortURL: `http://localhost:3000/${newUrl.shortId}`
+        });
+
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+
+app.get("/:shortId", async (req, res) => {
+    try {
+        const shortId = req.params.shortId;
+
+        const url = await URL.findOneAndUpdate(
+            { shortId },
+            { $inc: { accessCount: 1 } },
+            { new: true }
+        );
+
+        if (!url) {
+            return res.status(404).json({ message: "URL not found" });
+        }
+
+        res.redirect(url.longURL);
+
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.patch("/:shortId", async (req, res) => {
+    try {
+        const shortId = req.params.shortId;
+        const { longURL, accessCount } = req.body;
+
+        const updatedUrl = await URL.findOneAndUpdate(
+            { shortId },
+            { longURL, accessCount },
+            { new: true }
+        );
+
+        if (!updatedUrl) {
+            return res.status(404).json({ message: "URL not found" });
+        }
+
+        res.json({
+            message: "Updated Successfully",
+            data: updatedUrl
+        });
+
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.listen(3000, () => {
+    console.log("Server running on port 3000");
+});
